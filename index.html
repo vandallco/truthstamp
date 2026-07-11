@@ -1,0 +1,844 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TruthStamp — La verdad anclada a blockchain</title>
+<meta name="description" content="Notario digital descentralizado para contenido real. Registra y verifica la autenticidad de fotos, videos y artículos en la red Stellar." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg:        oklch(0.165 0.012 250);
+    --bg-2:      oklch(0.205 0.013 250);
+    --surface:   oklch(0.225 0.014 250);
+    --line:      oklch(0.32 0.015 250);
+    --line-soft: oklch(0.27 0.013 250);
+    --text:      oklch(0.96 0.005 250);
+    --muted:     oklch(0.70 0.012 250);
+    --faint:     oklch(0.55 0.012 250);
+    --accent:    oklch(0.84 0.16 158);
+    --accent-dim:oklch(0.84 0.16 158 / 0.14);
+    --accent-line:oklch(0.84 0.16 158 / 0.30);
+    --danger:    oklch(0.68 0.16 25);
+    --warn:      oklch(0.82 0.13 75);
+
+    --maxw: 1120px;
+    --r: 14px;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Space Grotesk", system-ui, sans-serif;
+    font-size: 17px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, oklch(0.96 0.005 250 / 0.022) 1px, transparent 1px),
+      linear-gradient(to bottom, oklch(0.96 0.005 250 / 0.022) 1px, transparent 1px);
+    background-size: 64px 64px;
+    -webkit-mask-image: radial-gradient(ellipse 90% 60% at 50% 0%, black, transparent 75%);
+            mask-image: radial-gradient(ellipse 90% 60% at 50% 0%, black, transparent 75%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrap { max-width: var(--maxw); margin: 0 auto; padding: 0 28px; position: relative; z-index: 1; }
+  a { color: inherit; text-decoration: none; }
+  ::selection { background: var(--accent); color: var(--bg); }
+  .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; }
+
+  /* ---------- NAV ---------- */
+  nav {
+    position: sticky; top: 0; z-index: 50;
+    background: oklch(0.165 0.012 250 / 0.72);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid transparent;
+    transition: border-color 0.3s var(--ease), background 0.3s var(--ease);
+  }
+  nav.scrolled { border-bottom-color: var(--line-soft); }
+  .nav-inner { display: flex; align-items: center; justify-content: space-between; height: 70px; }
+  .brand { display: flex; align-items: center; gap: 11px; font-weight: 600; font-size: 18px; letter-spacing: -0.01em; }
+  .seal {
+    width: 26px; height: 26px; border-radius: 7px;
+    border: 1.5px solid var(--accent);
+    display: grid; place-items: center;
+    color: var(--accent); flex: none;
+    position: relative;
+  }
+  .seal::after { content: "\2713"; font-size: 14px; font-weight: 700; }
+  .nav-links { display: flex; align-items: center; gap: 30px; }
+  .nav-links a.navlink { color: var(--muted); font-size: 15px; font-weight: 500; transition: color 0.2s; }
+  .nav-links a.navlink:hover { color: var(--text); }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+    font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+    padding: 12px 20px; min-height: 44px; border-radius: 10px;
+    border: 1px solid transparent; transition: all 0.2s var(--ease);
+    letter-spacing: -0.005em;
+  }
+  .btn-primary { background: var(--accent); color: var(--bg); }
+  .btn-primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .btn-ghost { background: transparent; color: var(--text); border-color: var(--line); }
+  .btn-ghost:hover { border-color: var(--accent-line); color: var(--accent); }
+  .btn-sm { padding: 9px 16px; min-height: 40px; font-size: 14px; }
+
+  /* ---------- shared section bits ---------- */
+  section { position: relative; z-index: 1; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 10px;
+    font-family: "IBM Plex Mono", monospace; font-size: 13px; font-weight: 500;
+    letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent);
+    margin: 0 0 22px;
+  }
+  .eyebrow::before { content: ""; width: 22px; height: 1px; background: var(--accent-line); }
+  h1, h2, h3 { letter-spacing: -0.025em; line-height: 1.06; font-weight: 600; margin: 0; }
+  .lead { color: var(--muted); font-size: clamp(17px, 2.2vw, 20px); line-height: 1.55; }
+
+  /* ---------- HERO ---------- */
+  .hero { padding: clamp(70px, 12vw, 130px) 0 clamp(60px, 9vw, 96px); }
+  .hero-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: clamp(40px, 6vw, 80px); align-items: center; }
+  .hero h1 { font-size: clamp(46px, 8vw, 90px); font-weight: 700; letter-spacing: -0.04em; }
+  .hero h1 .accent { color: var(--accent); }
+  .hero .sub { font-size: clamp(19px, 2.6vw, 24px); color: var(--text); margin: 26px 0 0; max-width: 18ch; font-weight: 500; }
+  .hero .tagline {
+    margin: 28px 0 0; padding: 14px 18px; border-left: 2px solid var(--accent);
+    background: var(--accent-dim); border-radius: 0 10px 10px 0;
+    font-family: "IBM Plex Mono", monospace; font-size: 15px; color: var(--text); line-height: 1.5;
+    max-width: 40ch;
+  }
+  .hero .tagline b { color: var(--accent); font-weight: 600; }
+  .hero-cta { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 36px; }
+
+  /* proof card visual */
+  .proof {
+    background: linear-gradient(180deg, var(--surface), var(--bg-2));
+    border: 1px solid var(--line); border-radius: var(--r);
+    padding: 22px; box-shadow: 0 30px 60px -30px oklch(0 0 0 / 0.7);
+    font-family: "IBM Plex Mono", monospace;
+  }
+  .proof-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .proof-head .dot-row { display: flex; gap: 6px; }
+  .proof-head .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
+  .proof-head .tag { font-size: 12px; color: var(--faint); letter-spacing: 0.05em; }
+  .proof-row { margin-bottom: 16px; }
+  .proof-row .k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--faint); display: block; margin-bottom: 5px; }
+  .proof-row .v { font-size: 13.5px; color: var(--muted); word-break: break-all; line-height: 1.5; }
+  .proof-row .v .hl { color: var(--text); }
+  .verified-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--accent-dim); border: 1px solid var(--accent-line);
+    color: var(--accent); padding: 8px 14px; border-radius: 8px;
+    font-size: 13px; font-weight: 600; letter-spacing: 0.02em;
+  }
+  .verified-badge .pulse {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+    box-shadow: 0 0 0 0 var(--accent);
+    animation: pulse 2.4s var(--ease) infinite;
+  }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 oklch(0.84 0.16 158 / 0.5); }
+    70% { box-shadow: 0 0 0 9px oklch(0.84 0.16 158 / 0); }
+    100% { box-shadow: 0 0 0 0 oklch(0.84 0.16 158 / 0); }
+  }
+  @media (prefers-reduced-motion: reduce) { .verified-badge .pulse { animation: none; } }
+
+  /* ---------- PROBLEM ---------- */
+  .section-pad { padding: clamp(64px, 10vw, 110px) 0; }
+  .problem { border-top: 1px solid var(--line-soft); }
+  .problem-grid { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: clamp(36px, 5vw, 70px); align-items: start; }
+  .problem h2 { font-size: clamp(32px, 4.6vw, 48px); }
+  .prob-list { display: flex; flex-direction: column; gap: 2px; }
+  .prob-item { display: grid; grid-template-columns: auto 1fr; gap: 20px; padding: 22px 0; border-bottom: 1px solid var(--line-soft); align-items: baseline; }
+  .prob-item:first-child { border-top: 1px solid var(--line-soft); }
+  .prob-item .num { font-family: "IBM Plex Mono", monospace; font-size: 13px; color: var(--accent); padding-top: 4px; }
+  .prob-item .big { font-size: clamp(22px, 3vw, 28px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
+  .prob-item .big em { font-style: normal; color: var(--accent); }
+  .prob-item .desc { color: var(--muted); font-size: 16px; margin-top: 7px; }
+
+  /* ---------- HOW IT WORKS ---------- */
+  .how { border-top: 1px solid var(--line-soft); background: var(--bg-2); }
+  .how-head { max-width: 640px; margin-bottom: 56px; }
+  .how-head h2 { font-size: clamp(32px, 4.6vw, 48px); }
+  .how-head p { margin-top: 18px; }
+  .flow-label {
+    display: flex; align-items: center; gap: 12px; margin-bottom: 22px;
+    font-family: "IBM Plex Mono", monospace; font-size: 14px; letter-spacing: 0.04em;
+    color: var(--text); font-weight: 500;
+  }
+  .flow-label .chip { font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
+  .flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 52px; }
+  .step {
+    background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px;
+    padding: 22px 20px; position: relative; transition: border-color 0.25s var(--ease), transform 0.25s var(--ease);
+  }
+  .step:hover { border-color: var(--accent-line); transform: translateY(-2px); }
+  .step .idx { font-family: "IBM Plex Mono", monospace; font-size: 12px; color: var(--accent); letter-spacing: 0.1em; }
+  .step h4 { font-size: 18px; font-weight: 600; margin: 14px 0 8px; letter-spacing: -0.01em; }
+  .step p { font-size: 14.5px; color: var(--muted); margin: 0; line-height: 1.5; }
+  .step .arrow { position: absolute; right: -11px; top: 50%; transform: translateY(-50%); color: var(--faint); z-index: 2; font-size: 16px; }
+  .step:last-child .arrow { display: none; }
+
+  /* live demo */
+  .demo {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--r);
+    overflow: hidden; max-width: 860px; margin: 8px auto 0;
+  }
+  .demo + .demo { margin-top: 20px; }
+  .demo-bar { display: flex; align-items: center; gap: 10px; padding: 14px 20px; border-bottom: 1px solid var(--line-soft); }
+  .demo-bar .label { font-family: "IBM Plex Mono", monospace; font-size: 13px; color: var(--muted); letter-spacing: 0.04em; }
+  .demo-bar .label b { color: var(--accent); font-weight: 600; }
+  .demo-body { padding: 28px 24px; }
+  .drop {
+    border: 1.5px dashed var(--line); border-radius: 12px; padding: 38px 24px;
+    text-align: center; cursor: pointer; transition: all 0.2s var(--ease); background: oklch(0.18 0.012 250 / 0.5);
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-dim); }
+  .drop .di { font-family: "IBM Plex Mono", monospace; color: var(--accent); font-size: 22px; margin-bottom: 12px; }
+  .drop .dt { font-size: 16px; font-weight: 500; }
+  .drop .dh { color: var(--faint); font-size: 13.5px; margin-top: 6px; }
+  .demo-out { margin-top: 22px; display: none; }
+  .demo-out.show { display: block; animation: fadeUp 0.5s var(--ease); }
+  .out-line { display: grid; grid-template-columns: 130px 1fr; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); align-items: baseline; }
+  .out-line .ok { font-family: "IBM Plex Mono", monospace; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); }
+  .out-line .ov { font-family: "IBM Plex Mono", monospace; font-size: 13.5px; color: var(--text); word-break: break-all; line-height: 1.55; }
+  .out-line .ov.accentv { color: var(--accent); }
+  .stepload { color: var(--faint) !important; }
+  .result-card {
+    margin-top: 20px; padding: 18px 20px; border-radius: 12px;
+    display: flex; align-items: center; gap: 14px;
+  }
+  .result-card.success { border: 1px solid var(--accent-line); background: var(--accent-dim); }
+  .result-card.fail { border: 1px solid oklch(0.68 0.16 25 / 0.3); background: oklch(0.68 0.16 25 / 0.1); }
+  .result-card .rc-ic { font-size: 20px; font-weight: 700; }
+  .result-card .rc-t { font-weight: 600; font-size: 16px; }
+  .result-card .rc-s { color: var(--muted); font-size: 14px; margin-top: 2px; }
+  .demo-note { text-align: center; color: var(--faint); font-size: 13px; margin-top: 18px; font-family: "IBM Plex Mono", monospace; }
+
+  /* ---------- HISTORY ---------- */
+  .history { margin-top: 24px; }
+  .history-title { font-size: 14px; color: var(--muted); margin-bottom: 12px; font-weight: 500; }
+  .history-item {
+    display: grid; grid-template-columns: 1fr auto; gap: 12px;
+    padding: 12px 16px; border: 1px solid var(--line-soft); border-radius: 10px;
+    margin-bottom: 8px; font-size: 13px; font-family: "IBM Plex Mono", monospace;
+  }
+  .history-item .hi-name { color: var(--text); font-weight: 500; }
+  .history-item .hi-time { color: var(--faint); font-size: 12px; }
+  .history-empty { color: var(--faint); font-size: 13px; text-align: center; padding: 16px; }
+
+  /* ---------- WHY STELLAR ---------- */
+  .why { border-top: 1px solid var(--line-soft); }
+  .why-head { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 24px; margin-bottom: 52px; }
+  .why-head h2 { font-size: clamp(32px, 4.6vw, 48px); max-width: 14ch; }
+  .why-head p { max-width: 38ch; }
+  .why-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border: 1px solid var(--line-soft); border-radius: var(--r); overflow: hidden; }
+  .why-card { padding: 32px 26px 36px; border-right: 1px solid var(--line-soft); transition: background 0.25s var(--ease); }
+  .why-card:last-child { border-right: none; }
+  .why-card:hover { background: var(--bg-2); }
+  .why-card .wi { font-family: "IBM Plex Mono", monospace; font-size: 13px; color: var(--accent); letter-spacing: 0.06em; }
+  .why-card .wbig { font-size: clamp(28px, 3.4vw, 38px); font-weight: 700; letter-spacing: -0.03em; margin: 20px 0 4px; }
+  .why-card .wt { font-size: 16px; font-weight: 600; margin: 12px 0 8px; }
+  .why-card .wd { font-size: 14.5px; color: var(--muted); line-height: 1.5; }
+
+  /* ---------- DIFFERENTIATION ---------- */
+  .diff { border-top: 1px solid var(--line-soft); background: var(--bg-2); }
+  .diff h2 { font-size: clamp(32px, 4.6vw, 48px); max-width: 16ch; }
+  .diff-head { margin-bottom: 48px; }
+  .diff-head p { margin-top: 18px; max-width: 50ch; }
+  .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line-soft); border-radius: var(--r); }
+  table { width: 100%; border-collapse: collapse; min-width: 640px; }
+  th, td { padding: 18px 20px; text-align: left; border-bottom: 1px solid var(--line-soft); font-size: 15px; }
+  thead th { font-family: "IBM Plex Mono", monospace; font-size: 13px; letter-spacing: 0.04em; color: var(--muted); font-weight: 500; vertical-align: bottom; }
+  thead th.us { color: var(--accent); }
+  tbody tr:last-child td { border-bottom: none; }
+  td.feat { color: var(--text); font-weight: 500; }
+  td.cell { color: var(--muted); }
+  .col-us { background: var(--accent-dim); }
+  th.col-us { background: var(--accent-dim); }
+  .yes { color: var(--accent); font-weight: 600; }
+  .no { color: var(--faint); }
+  .mark { font-family: "IBM Plex Mono", monospace; }
+
+  /* ---------- FOOTER CTA ---------- */
+  .footcta { border-top: 1px solid var(--line-soft); text-align: center; padding: clamp(80px, 12vw, 130px) 0; }
+  .footcta h2 { font-size: clamp(36px, 6vw, 64px); font-weight: 700; letter-spacing: -0.035em; max-width: 16ch; margin: 0 auto; }
+  .footcta .lead { margin: 26px auto 0; max-width: 46ch; }
+  .footcta-actions { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin-top: 40px; }
+  footer { border-top: 1px solid var(--line-soft); padding: 40px 0; }
+  .foot-inner { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 18px; }
+  .foot-inner .meta { font-family: "IBM Plex Mono", monospace; font-size: 13px; color: var(--faint); }
+  .foot-inner .meta b { color: var(--muted); font-weight: 500; }
+  .foot-links { display: flex; gap: 24px; }
+  .foot-links a { color: var(--muted); font-size: 14px; transition: color 0.2s; }
+  .foot-links a:hover { color: var(--accent); }
+
+  /* ---------- reveal animation ---------- */
+  .reveal { opacity: 0; transform: translateY(22px); transition: opacity 0.7s var(--ease), transform 0.7s var(--ease); }
+  .reveal.in { opacity: 1; transform: none; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .reveal { opacity: 1 !important; transform: none !important; transition: none; }
+    .demo-out.show { animation: none; }
+  }
+
+  /* ---------- RESPONSIVE ---------- */
+  @media (max-width: 940px) {
+    .hero-grid { grid-template-columns: 1fr; }
+    .hero .proof { max-width: 480px; }
+    .problem-grid { grid-template-columns: 1fr; gap: 32px; }
+    .flow { grid-template-columns: repeat(2, 1fr); }
+    .step .arrow { display: none; }
+    .why-grid { grid-template-columns: repeat(2, 1fr); }
+    .why-card:nth-child(2) { border-right: none; }
+    .why-card:nth-child(1), .why-card:nth-child(2) { border-bottom: 1px solid var(--line-soft); }
+  }
+  @media (max-width: 620px) {
+    body { font-size: 16px; }
+    .wrap { padding: 0 20px; }
+    .nav-links .navlink { display: none; }
+    .flow { grid-template-columns: 1fr; }
+    .why-grid { grid-template-columns: 1fr; }
+    .why-card { border-right: none; border-bottom: 1px solid var(--line-soft); }
+    .why-card:last-child { border-bottom: none; }
+    .out-line { grid-template-columns: 1fr; gap: 4px; }
+    .hero-cta .btn, .footcta-actions .btn { width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav id="nav">
+  <div class="wrap nav-inner">
+    <a href="#top" class="brand">
+      <span class="seal" aria-hidden="true"></span>
+      TruthStamp
+    </a>
+    <div class="nav-links">
+      <a href="#problema" class="navlink">El problema</a>
+      <a href="#como" class="navlink">Como funciona</a>
+      <a href="#stellar" class="navlink">Por que Stellar</a>
+      <a href="https://github.com/vandallco/truthstamp" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<!-- HERO -->
+<header id="top" class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <p class="eyebrow reveal">Notario digital descentralizado</p>
+      <h1 class="reveal">La verdad,<br /><span class="accent">anclada</span> a blockchain.</h1>
+      <p class="sub reveal">Registra y verifica contenido real sobre la red Stellar.</p>
+      <p class="tagline mono reveal">Si el hash esta en Stellar,<br />el contenido es <b>autentico</b>.</p>
+      <div class="hero-cta reveal">
+        <a href="#registro-demo" class="btn btn-primary">Registrar contenido</a>
+        <a href="#verificar-demo" class="btn btn-ghost">Verificar archivo</a>
+      </div>
+    </div>
+
+    <div class="proof reveal" aria-hidden="true">
+      <div class="proof-head">
+        <div class="dot-row"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+        <span class="tag mono">stellar . testnet</span>
+      </div>
+      <div class="proof-row">
+        <span class="k">Archivo</span>
+        <span class="v"><span class="hl">reportaje_frontera.jpg</span> . 4.2 MB</span>
+      </div>
+      <div class="proof-row">
+        <span class="k">SHA-256</span>
+        <span class="v">a3f1c9e2bd47<span class="hl">...</span>8e0d5f2a1c6b9d</span>
+      </div>
+      <div class="proof-row">
+        <span class="k">Transaccion</span>
+        <span class="v">7d2e...<span class="hl">a91f</span> . ManageData . 0.00001 XLM</span>
+      </div>
+      <div class="proof-row" style="border:0;margin:0;">
+        <span class="verified-badge"><span class="pulse"></span>Autentico . anclado en bloque #54 209 117</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- PROBLEM -->
+<section id="problema" class="problem section-pad">
+  <div class="wrap problem-grid">
+    <div>
+      <p class="eyebrow reveal">El problema</p>
+      <h2 class="reveal">Lo falso viaja mas rapido que la verdad.</h2>
+      <p class="lead reveal" style="margin-top:22px;">Verificar autenticidad sigue siendo lento, manual y centralizado — justo cuando la manipulacion de contenido se volvio instantanea.</p>
+    </div>
+    <div class="prob-list">
+      <div class="prob-item reveal">
+        <span class="num">01</span>
+        <div>
+          <div class="big">Los deepfakes crecieron <em>+900%</em> entre 2023 y 2025.</div>
+          <p class="desc">El volumen de contenido sintetico supera la capacidad humana de revisarlo.</p>
+        </div>
+      </div>
+      <div class="prob-item reveal">
+        <span class="num">02</span>
+        <div>
+          <div class="big">Verificar toma <em>horas</em>. Un fake se viraliza en <em>10 minutos</em>.</div>
+          <p class="desc">Cuando llega el desmentido, el dano a la confianza ya esta hecho.</p>
+        </div>
+      </div>
+      <div class="prob-item reveal">
+        <span class="num">03</span>
+        <div>
+          <div class="big">Las plataformas <em>borran los metadatos</em> al publicar.</div>
+          <p class="desc">La prueba de origen desaparece en el primer reenvio.</p>
+        </div>
+      </div>
+      <div class="prob-item reveal">
+        <span class="num">04</span>
+        <div>
+          <div class="big">C2PA <em>no usa blockchain</em>.</div>
+          <p class="desc">Las firmas dependen de autoridades centrales — no de un registro publico e inmutable.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section id="como" class="how section-pad">
+  <div class="wrap">
+    <div class="how-head reveal">
+      <p class="eyebrow">Como funciona</p>
+      <h2>Dos flujos. Una sola fuente de verdad.</h2>
+      <p class="lead">El hash se calcula en tu navegador y se ancla en Stellar. Nadie puede alterarlo despues — ni siquiera nosotros.</p>
+    </div>
+
+    <!-- registro flow -->
+    <div class="reveal">
+      <div class="flow-label"><span class="chip mono">Para creadores</span> Registrar contenido</div>
+      <div class="flow">
+        <div class="step"><span class="idx">01</span><h4>Subir archivo</h4><p>Foto, video o articulo. Nunca sale de tu dispositivo.</p><span class="arrow mono">&rarr;</span></div>
+        <div class="step"><span class="idx">02</span><h4>Calcular SHA-256</h4><p>Una huella unica de 64 caracteres se genera en el navegador.</p><span class="arrow mono">&rarr;</span></div>
+        <div class="step"><span class="idx">03</span><h4>Anclar en Stellar</h4><p>El hash se escribe via operacion <span class="mono">ManageData</span>.</p><span class="arrow mono">&rarr;</span></div>
+        <div class="step"><span class="idx">04</span><h4>Prueba inmutable</h4><p>El ID de transaccion se vuelve evidencia permanente y publica.</p><span class="arrow mono">&rarr;</span></div>
+      </div>
+    </div>
+
+    <!-- verify flow -->
+    <div class="reveal">
+      <div class="flow-label"><span class="chip mono">Para cualquiera</span> Verificar contenido</div>
+      <div class="flow">
+        <div class="step"><span class="idx">01</span><h4>Subir el archivo sospechoso</h4><p>El que quieras comprobar, sin crear cuenta.</p><span class="arrow mono">&rarr;</span></div>
+        <div class="step"><span class="idx">02</span><h4>Calcular su hash</h4><p>Se recalcula la misma huella SHA-256.</p><span class="arrow mono">&rarr;</span></div>
+        <div class="step"><span class="idx">03</span><h4>Consultar Stellar</h4><p>Se busca ese hash en el registro on-chain.</p><span class="arrow mono">&rarr;</span></div>
+        <div class="step"><span class="idx">04</span><h4>Resultado claro</h4><p>Autentico . No registrado . Modificado.</p><span class="arrow mono">&rarr;</span></div>
+      </div>
+    </div>
+
+    <!-- REGISTER DEMO -->
+    <div class="demo reveal" id="registro-demo">
+      <div class="demo-bar">
+        <span class="dot" style="background:var(--accent)"></span>
+        <span class="label mono">registrar . <b>anclar hash en Stellar Testnet</b></span>
+      </div>
+      <div class="demo-body">
+        <div class="drop" id="drop-register" tabindex="0" role="button" aria-label="Seleccionar un archivo para registrar">
+          <div class="di mono">[ + ]</div>
+          <div class="dt">Arrastra un archivo o haz clic para registrar</div>
+          <div class="dh">El hash se calcula localmente y se ancla en Stellar Testnet.</div>
+        </div>
+        <input type="file" id="file-register" hidden />
+
+        <div class="demo-out" id="out-register">
+          <div class="out-line"><span class="ok">Archivo</span><span class="ov" id="reg-name"></span></div>
+          <div class="out-line"><span class="ok">Tamano</span><span class="ov" id="reg-size"></span></div>
+          <div class="out-line"><span class="ok">SHA-256</span><span class="ov accentv" id="reg-hash"></span></div>
+          <div class="out-line"><span class="ok">Tx Stellar</span><span class="ov" id="reg-tx"></span></div>
+          <div class="result-card success" id="reg-result" style="display:none;">
+            <span class="rc-ic" style="color:var(--accent);">&#x2713;</span>
+            <div>
+              <div class="rc-t" id="reg-rt"></div>
+              <div class="rc-s" id="reg-rs"></div>
+            </div>
+          </div>
+        </div>
+        <p class="demo-note" id="reg-note">crypto.subtle.digest('SHA-256') . Flask backend . Stellar Testnet</p>
+
+        <div class="history" id="reg-history">
+          <div class="history-title">Registros recientes</div>
+          <div id="reg-history-list"><p class="history-empty">Cargando...</p></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VERIFY DEMO -->
+    <div class="demo reveal" id="verificar-demo">
+      <div class="demo-bar">
+        <span class="dot" style="background:var(--warn)"></span>
+        <span class="label mono">verificar . <b>consulta Stellar</b> en tiempo real</span>
+      </div>
+      <div class="demo-body">
+        <div class="drop" id="drop-verify" tabindex="0" role="button" aria-label="Seleccionar un archivo para verificar">
+          <div class="di mono">[ ? ]</div>
+          <div class="dt">Arrastra un archivo para verificar su autenticidad</div>
+          <div class="dh">Comprobamos si este hash existe en Stellar Testnet.</div>
+        </div>
+        <input type="file" id="file-verify" hidden />
+
+        <div class="demo-out" id="out-verify">
+          <div class="out-line"><span class="ok">Archivo</span><span class="ov" id="ver-name"></span></div>
+          <div class="out-line"><span class="ok">Tamano</span><span class="ov" id="ver-size"></span></div>
+          <div class="out-line"><span class="ok">SHA-256</span><span class="ov accentv" id="ver-hash"></span></div>
+          <div class="out-line"><span class="ok">Estado</span><span class="ov" id="ver-status"></span></div>
+          <div class="result-card" id="ver-result" style="display:none;">
+            <span class="rc-ic" id="ver-icon"></span>
+            <div>
+              <div class="rc-t" id="ver-rt"></div>
+              <div class="rc-s" id="ver-rs"></div>
+            </div>
+          </div>
+        </div>
+        <p class="demo-note">Horizon API . O(1) lookup . sin cuenta requerida</p>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- WHY STELLAR -->
+<section id="stellar" class="why section-pad">
+  <div class="wrap">
+    <div class="why-head reveal">
+      <h2>Construido sobre Stellar.</h2>
+      <p class="lead">Una red publica disenada para liquidacion rapida, barata y final — exactamente lo que necesita un registro de verdad.</p>
+    </div>
+    <div class="why-grid reveal">
+      <div class="why-card">
+        <span class="wi">01</span>
+        <div class="wbig">~5 s</div>
+        <div class="wt">Confirmacion</div>
+        <p class="wd">Las transacciones se cierran en segundos. Anclar es tan rapido como publicar.</p>
+      </div>
+      <div class="why-card">
+        <span class="wi">02</span>
+        <div class="wbig">0.00001</div>
+        <div class="wt">XLM por registro</div>
+        <p class="wd">Comisiones casi nulas. Anclar miles de piezas cuesta centavos.</p>
+      </div>
+      <div class="why-card">
+        <span class="wi">03</span>
+        <div class="wbig">Soroban</div>
+        <div class="wt">Contratos inteligentes</div>
+        <p class="wd">Logica programable para autoria, lotes y permisos cuando se necesite.</p>
+      </div>
+      <div class="why-card">
+        <span class="wi">04</span>
+        <div class="wbig">&infin;</div>
+        <div class="wt">Inmutabilidad total</div>
+        <p class="wd">Una vez en el ledger, el hash no se puede editar ni borrar. Por nadie.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- DIFFERENTIATION -->
+<section class="diff section-pad">
+  <div class="wrap">
+    <div class="diff-head reveal">
+      <p class="eyebrow">En que nos diferenciamos</p>
+      <h2>Verificacion abierta, no propiedad de una empresa.</h2>
+      <p class="lead">Otros enfoques resuelven una parte. TruthStamp es el unico registro publico, sin cuenta y nativo de blockchain.</p>
+    </div>
+    <div class="table-scroll reveal">
+      <table>
+        <thead>
+          <tr>
+            <th></th>
+            <th class="us col-us">TruthStamp</th>
+            <th>C2PA</th>
+            <th>Truepic</th>
+            <th>Numbers Protocol</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="feat">Registro en blockchain</td>
+            <td class="cell col-us"><span class="yes mark">Si . Stellar</span></td>
+            <td class="cell"><span class="no mark">-- No</span></td>
+            <td class="cell"><span class="no mark">-- No</span></td>
+            <td class="cell"><span class="yes mark">Si</span></td>
+          </tr>
+          <tr>
+            <td class="feat">Publico y abierto</td>
+            <td class="cell col-us"><span class="yes mark">&#x2713; Si</span></td>
+            <td class="cell">Estandar abierto</td>
+            <td class="cell"><span class="no mark">Cerrado / corporativo</span></td>
+            <td class="cell"><span class="yes mark">&#x2713; Si</span></td>
+          </tr>
+          <tr>
+            <td class="feat">Sin cuenta para verificar</td>
+            <td class="cell col-us"><span class="yes mark">&#x2713; Si</span></td>
+            <td class="cell">Depende del visor</td>
+            <td class="cell"><span class="no mark">-- No</span></td>
+            <td class="cell">Depende</td>
+          </tr>
+          <tr>
+            <td class="feat">Sin token propio</td>
+            <td class="cell col-us"><span class="yes mark">&#x2713; Usa XLM nativo</span></td>
+            <td class="cell">N/A</td>
+            <td class="cell">N/A</td>
+            <td class="cell"><span class="no mark">Requiere token propio</span></td>
+          </tr>
+          <tr>
+            <td class="feat">Costo por registro</td>
+            <td class="cell col-us"><span class="yes mark">~0.00001 XLM</span></td>
+            <td class="cell">--</td>
+            <td class="cell">Licencia / plan</td>
+            <td class="cell">Gas variable</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- FOOTER CTA -->
+<section class="footcta">
+  <div class="wrap">
+    <p class="eyebrow reveal" style="justify-content:center;">PunaTech 2026 . Stellar + Arkiv</p>
+    <h2 class="reveal">Ancla la verdad antes de que la dupliquen.</h2>
+    <p class="lead reveal">Un notario digital abierto para periodistas, medios e instituciones. Sin intermediarios, sin cuentas, sin confianza ciega.</p>
+    <div class="footcta-actions reveal">
+      <a href="#registro-demo" class="btn btn-primary">Registrar contenido</a>
+      <a href="https://github.com/vandallco/truthstamp" target="_blank" rel="noopener" class="btn btn-ghost">Ver el codigo en GitHub</a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap foot-inner">
+    <div class="brand" style="font-size:16px;">
+      <span class="seal" aria-hidden="true"></span>
+      TruthStamp
+    </div>
+    <div class="meta">Construido para <b>PunaTech 2026</b></div>
+    <div class="foot-links">
+      <a href="https://github.com/vandallco/truthstamp" target="_blank" rel="noopener">GitHub</a>
+      <a href="#top">Volver arriba</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  var API = "http://localhost:5000";
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // ---- nav shadow on scroll ----
+  var nav = document.getElementById("nav");
+  window.addEventListener("scroll", function () {
+    nav.classList.toggle("scrolled", window.scrollY > 8);
+  }, { passive: true });
+
+  // ---- reveal on scroll ----
+  var reveals = document.querySelectorAll(".reveal");
+  if (reduced || !("IntersectionObserver" in window)) {
+    reveals.forEach(function (el) { el.classList.add("in"); });
+  } else {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+      });
+    }, { threshold: 0.12, rootMargin: "0px 0px -8% 0px" });
+    reveals.forEach(function (el) { io.observe(el); });
+  }
+
+  // ---- helpers ----
+  function fmtSize(b) {
+    if (b < 1024) return b + " B";
+    if (b < 1048576) return (b / 1024).toFixed(1) + " KB";
+    return (b / 1048576).toFixed(2) + " MB";
+  }
+
+  function computeHash(file) {
+    return file.arrayBuffer().then(function (buf) {
+      return window.crypto.subtle.digest("SHA-256", buf);
+    }).then(function (digest) {
+      var bytes = new Uint8Array(digest), hex = "";
+      for (var i = 0; i < bytes.length; i++) hex += bytes[i].toString(16).padStart(2, "0");
+      return hex;
+    });
+  }
+
+  function setupDropzone(dropId, fileId, handler) {
+    var drop = document.getElementById(dropId);
+    var fileInput = document.getElementById(fileId);
+    drop.addEventListener("click", function () { fileInput.click(); });
+    drop.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); }
+    });
+    fileInput.addEventListener("change", function () {
+      if (fileInput.files[0]) handler(fileInput.files[0]);
+    });
+    ["dragenter", "dragover"].forEach(function (ev) {
+      drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("over"); });
+    });
+    ["dragleave", "drop"].forEach(function (ev) {
+      drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("over"); });
+    });
+    drop.addEventListener("drop", function (e) {
+      if (e.dataTransfer && e.dataTransfer.files.length) handler(e.dataTransfer.files[0]);
+    });
+  }
+
+  // ---- REGISTER ----
+  function handleRegister(file) {
+    var out = document.getElementById("out-register");
+    var hashEl = document.getElementById("reg-hash");
+    var txEl = document.getElementById("reg-tx");
+    var resCard = document.getElementById("reg-result");
+
+    out.classList.add("show");
+    document.getElementById("reg-name").textContent = file.name;
+    document.getElementById("reg-size").textContent = fmtSize(file.size);
+    hashEl.textContent = "calculando...";
+    hashEl.classList.add("stepload");
+    txEl.textContent = "--";
+    resCard.style.display = "none";
+
+    computeHash(file).then(function (hash) {
+      hashEl.classList.remove("stepload");
+      hashEl.textContent = hash;
+      txEl.textContent = "enviando a Stellar Testnet...";
+      txEl.classList.add("stepload");
+
+      return fetch(API + "/api/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hash: hash, filename: file.name })
+      }).then(function (r) { return r.json(); });
+    }).then(function (data) {
+      txEl.classList.remove("stepload");
+      if (data.success) {
+        var shortTx = data.tx_id.slice(0, 8) + "..." + data.tx_id.slice(-4);
+        var horizonLink = "https://horizon-testnet.stellar.org/transactions/" + data.tx_id;
+        txEl.innerHTML = '<a href="' + horizonLink + '" target="_blank" style="color:var(--accent)">' + shortTx + '</a> <span style="color:var(--faint)">. ManageData . 0.00001 XLM</span>';
+        resCard.className = "result-card success";
+        resCard.style.display = "flex";
+        document.getElementById("reg-rt").textContent = "Anclado en ledger #" + (data.ledger || "?");
+        document.getElementById("reg-rs").textContent = "TX verificable por cualquiera en Stellar Testnet";
+        loadHistory();
+      } else {
+        txEl.textContent = "Error: " + (data.error || "desconocido");
+        resCard.className = "result-card fail";
+        resCard.style.display = "flex";
+        document.getElementById("reg-rt").textContent = "Error al registrar";
+        document.getElementById("reg-rs").textContent = data.error || "";
+      }
+    }).catch(function (err) {
+      txEl.classList.remove("stepload");
+      txEl.textContent = "Error de conexion con el backend";
+      resCard.className = "result-card fail";
+      resCard.style.display = "flex";
+      document.getElementById("reg-rt").textContent = "Backend no disponible";
+      document.getElementById("reg-rs").textContent = "Asegurate de que el servidor Flask este corriendo en " + API;
+    });
+  }
+
+  // ---- VERIFY ----
+  function handleVerify(file) {
+    var out = document.getElementById("out-verify");
+    var hashEl = document.getElementById("ver-hash");
+    var statusEl = document.getElementById("ver-status");
+    var resCard = document.getElementById("ver-result");
+
+    out.classList.add("show");
+    document.getElementById("ver-name").textContent = file.name;
+    document.getElementById("ver-size").textContent = fmtSize(file.size);
+    hashEl.textContent = "calculando...";
+    hashEl.classList.add("stepload");
+    statusEl.textContent = "--";
+    resCard.style.display = "none";
+
+    computeHash(file).then(function (hash) {
+      hashEl.classList.remove("stepload");
+      hashEl.textContent = hash;
+      statusEl.textContent = "consultando Stellar...";
+      statusEl.classList.add("stepload");
+
+      return fetch(API + "/api/verify/" + hash).then(function (r) { return r.json(); });
+    }).then(function (data) {
+      statusEl.classList.remove("stepload");
+      resCard.style.display = "flex";
+
+      if (data.authentic) {
+        statusEl.innerHTML = '<span style="color:var(--accent)">Encontrado en Stellar</span>';
+        resCard.className = "result-card success";
+        document.getElementById("ver-icon").textContent = "✓";
+        document.getElementById("ver-icon").style.color = "var(--accent)";
+        document.getElementById("ver-rt").textContent = "Autentico — registrado el " + data.timestamp;
+        document.getElementById("ver-rs").textContent = "Archivo original: " + data.filename + " . Cuenta registry: " + (data.registry_account || "").slice(0, 8) + "...";
+      } else {
+        statusEl.innerHTML = '<span style="color:var(--danger)">No encontrado</span>';
+        resCard.className = "result-card fail";
+        document.getElementById("ver-icon").textContent = "✗";
+        document.getElementById("ver-icon").style.color = "var(--danger)";
+        document.getElementById("ver-rt").textContent = "No registrado";
+        document.getElementById("ver-rs").textContent = "Este archivo no tiene hash anclado en Stellar. Puede ser falso o no haber sido registrado.";
+      }
+    }).catch(function () {
+      statusEl.classList.remove("stepload");
+      statusEl.textContent = "Error de conexion";
+      resCard.className = "result-card fail";
+      resCard.style.display = "flex";
+      document.getElementById("ver-icon").textContent = "!";
+      document.getElementById("ver-icon").style.color = "var(--warn)";
+      document.getElementById("ver-rt").textContent = "Backend no disponible";
+      document.getElementById("ver-rs").textContent = "Asegurate de que el servidor Flask este corriendo en " + API;
+    });
+  }
+
+  // ---- HISTORY ----
+  function loadHistory() {
+    fetch(API + "/api/registrations").then(function (r) { return r.json(); }).then(function (data) {
+      var list = document.getElementById("reg-history-list");
+      var items = data.registrations || [];
+      if (items.length === 0) {
+        list.innerHTML = '<p class="history-empty">Sin registros aun. Subi un archivo para empezar.</p>';
+        return;
+      }
+      list.innerHTML = items.slice(0, 5).map(function (r) {
+        return '<div class="history-item"><span class="hi-name">' + r.filename + '</span><span class="hi-time">' + r.timestamp + '</span></div>';
+      }).join("");
+    }).catch(function () {
+      document.getElementById("reg-history-list").innerHTML = '<p class="history-empty">Backend offline — sin historial disponible.</p>';
+    });
+  }
+
+  // ---- INIT ----
+  setupDropzone("drop-register", "file-register", handleRegister);
+  setupDropzone("drop-verify", "file-verify", handleVerify);
+  loadHistory();
+
+})();
+</script>
+</body>
+</html>
